@@ -24,7 +24,7 @@ export default function WalletConnect({
   onProviderChange,
 }: {
   onProviderChange?: (
-    provider: ethers.BrowserProvider | null,
+    provider: ethers.Provider | null,
     signer: ethers.Signer | null,
     address: string | null
   ) => void;
@@ -80,7 +80,41 @@ export default function WalletConnect({
     try {
       const provider = new ethers.BrowserProvider(window.ethereum);
       await provider.send("eth_requestAccounts", []);
-      await updateWalletInfo(provider);
+
+      // Auto-switch / add Hardhat Local network (31337)
+      try {
+        await window.ethereum.request({
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: "0x7a69" }],
+        });
+      } catch (switchError: any) {
+        if (
+          switchError?.code === 4902 ||
+          switchError?.data?.originalError?.code === 4902 ||
+          switchError?.message?.includes("Unrecognized chain ID")
+        ) {
+          await window.ethereum.request({
+            method: "wallet_addEthereumChain",
+            params: [
+              {
+                chainId: "0x7a69",
+                chainName: "Hardhat Local",
+                nativeCurrency: {
+                  name: "Ether",
+                  symbol: "ETH",
+                  decimals: 18,
+                },
+                rpcUrls: ["http://127.0.0.1:8545"],
+              },
+            ],
+          });
+        }
+      }
+
+      // Recreate provider after chain switch so signer is fresh and authorized
+      const freshProvider = new ethers.BrowserProvider(window.ethereum);
+      await freshProvider.send("eth_requestAccounts", []);
+      await updateWalletInfo(freshProvider);
     } catch (err: any) {
       let message = "Connection rejected";
       if (err?.code === -32002 || err?.message?.includes("already pending")) {
@@ -161,8 +195,8 @@ export default function WalletConnect({
         chainId: Number(network.chainId),
         isConnecting: false,
       });
-      // Pass browser provider as null, signer as dev signer
-      onProviderChange?.(null, signer, address);
+      // Pass jsonProvider so dashboard sync works with dev wallet
+      onProviderChange?.(jsonProvider, signer, address);
     } catch {
       setError("Local node not responding at http://127.0.0.1:8545");
       setWallet((w) => ({ ...w, isConnecting: false }));

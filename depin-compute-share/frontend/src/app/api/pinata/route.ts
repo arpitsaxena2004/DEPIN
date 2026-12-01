@@ -1,25 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
+import fs from "fs/promises";
+import path from "path";
+import crypto from "crypto";
 
 const PINATA_JWT = process.env.PINATA_JWT || "";
 const IS_MOCK_PINATA = !PINATA_JWT || PINATA_JWT === "your_pinata_jwt_here" || PINATA_JWT.includes("your_pinata_jwt");
+const LOCAL_IPFS_DIR = path.resolve(process.cwd(), "..", "local_ipfs");
 
 export async function POST(request: NextRequest) {
   try {
     if (IS_MOCK_PINATA) {
-      // In demo mode without Pinata, generate a mock CID
+      // In local/demo mode without Pinata, store file in shared local IPFS cache
       const formData = await request.formData();
       const file = formData.get("file") as File | null;
       if (!file) {
         return NextResponse.json({ error: "No file provided" }, { status: 400 });
       }
-      // Generate a deterministic mock CID from file name + size
-      const mockHash = Array.from(
-        new TextEncoder().encode(file.name + file.size)
-      )
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join("")
+
+      const buffer = Buffer.from(await file.arrayBuffer());
+      const contentHash = crypto
+        .createHash("sha256")
+        .update(buffer)
+        .digest("hex")
         .slice(0, 44);
-      const mockCid = `Qm${mockHash}`;
+      const mockCid = `Qm${contentHash}`;
+
+      await fs.mkdir(LOCAL_IPFS_DIR, { recursive: true });
+      await fs.writeFile(path.join(LOCAL_IPFS_DIR, mockCid), buffer);
+
       return NextResponse.json({
         cid: mockCid,
         size: file.size,

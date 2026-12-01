@@ -4,11 +4,17 @@ Supports a mock mode for offline/local development.
 """
 
 import os
+import shutil
 import hashlib
 import logging
 import requests
 
 logger = logging.getLogger(__name__)
+
+# Shared local IPFS cache directory (used in local/offline demo mode)
+LOCAL_IPFS_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "local_ipfs")
+)
 
 # Ordered list of public IPFS gateways to try
 GATEWAYS = [
@@ -105,9 +111,16 @@ def upload_to_pinata(file_path: str, pinata_jwt: str, file_name: str | None = No
 
 def mock_download(cid: str, output_path: str) -> str:
     """
-    Generate a synthetic test image locally instead of downloading from IPFS.
-    Produces a 256×256 gradient image for edge-detection testing.
+    Load the real uploaded file from shared local_ipfs cache if available;
+    otherwise generate a synthetic 256x256 test image for edge-detection testing.
     """
+    local_cached = os.path.join(LOCAL_IPFS_DIR, cid)
+    if os.path.isfile(local_cached):
+        os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+        shutil.copy2(local_cached, output_path)
+        logger.info(f"[LOCAL-IPFS] Loaded real uploaded image for CID {cid} → {output_path}")
+        return output_path
+
     logger.info(f"[MOCK] Generating synthetic test image for CID: {cid}")
     try:
         from PIL import Image
@@ -147,12 +160,14 @@ def mock_download(cid: str, output_path: str) -> str:
 
 def mock_upload(file_path: str) -> str:
     """
-    Generate a deterministic fake IPFS CID from the file content hash,
-    simulating a Pinata pin without network access.
+    Generate a deterministic IPFS-style CID from the file content hash
+    and store the output in shared local_ipfs cache for instant frontend preview.
     """
     with open(file_path, "rb") as f:
-        content_hash = hashlib.sha256(f.read()).hexdigest()[:46]
+        content_hash = hashlib.sha256(f.read()).hexdigest()[:44]
     fake_cid = f"Qm{content_hash}"
+    os.makedirs(LOCAL_IPFS_DIR, exist_ok=True)
+    shutil.copy2(file_path, os.path.join(LOCAL_IPFS_DIR, fake_cid))
     file_size = os.path.getsize(file_path)
-    logger.info(f"[MOCK] Pinned {file_path} → CID: {fake_cid} ({file_size} bytes)")
+    logger.info(f"[LOCAL-IPFS] Pinned {file_path} → CID: {fake_cid} ({file_size} bytes)")
     return fake_cid

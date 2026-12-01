@@ -10,7 +10,7 @@ import {
 } from "@/lib/contract";
 
 interface JobDashboardProps {
-  provider: ethers.BrowserProvider | null;
+  provider: ethers.Provider | null;
   refreshTrigger: number;
 }
 
@@ -26,15 +26,32 @@ export default function JobDashboard({
   const [loading, setLoading] = useState(false);
   const [viewingImage, setViewingImage] = useState<string | null>(null);
 
+  const [nodeOffline, setNodeOffline] = useState(false);
+
   const fetchJobs = useCallback(async () => {
-    if (!provider) return;
-
     setLoading(true);
+    setNodeOffline(false);
     try {
-      const escrow = getEscrowContract(provider);
-      const count = await escrow.jobCount();
-      const jobCount = Number(count);
+      // Use a direct RPC provider for read-only calls so it works
+      // regardless of MetaMask's connected network
+      const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL || "http://127.0.0.1:8545";
+      const readProvider = new ethers.JsonRpcProvider(rpcUrl, undefined, {
+        staticNetwork: true,
+      });
 
+      // Test connection with a short timeout / catch
+      const escrow = getEscrowContract(readProvider);
+      const count = await escrow.jobCount().catch((rpcErr) => {
+        setNodeOffline(true);
+        return null;
+      });
+
+      if (count === null) {
+        setLoading(false);
+        return;
+      }
+
+      const jobCount = Number(count);
       if (jobCount === 0) {
         setJobs([]);
         setLoading(false);
@@ -65,12 +82,12 @@ export default function JobDashboard({
       }
 
       setJobs(fetchedJobs.reverse());
-    } catch (err) {
-      console.error("Failed to fetch jobs:", err);
+    } catch {
+      setNodeOffline(true);
     } finally {
       setLoading(false);
     }
-  }, [provider]);
+  }, []);
 
   useEffect(() => {
     fetchJobs();
@@ -143,13 +160,27 @@ export default function JobDashboard({
         </button>
       </div>
 
-      {!provider && (
+      {nodeOffline && (
+        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs space-y-1">
+          <div className="flex items-center gap-2 text-amber-400 font-bold">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            Local Hardhat Node Offline
+          </div>
+          <p className="text-zinc-400 text-[11px]">
+            Cannot connect to <span className="font-mono text-zinc-300">http://127.0.0.1:8545</span>. Run <code className="text-amber-300 bg-white/5 px-1 py-0.5 rounded">npx hardhat node</code> in <code className="text-zinc-300">contracts/</code> to sync live jobs.
+          </p>
+        </div>
+      )}
+
+      {!provider && !nodeOffline && (
         <div className="text-center py-12 text-zinc-500 text-xs font-normal border border-dashed border-white/10 rounded-xl">
           Connect wallet to sync live compute jobs from blockchain
         </div>
       )}
 
-      {provider && jobs.length === 0 && !loading && (
+      {provider && jobs.length === 0 && !loading && !nodeOffline && (
         <div className="text-center py-12 text-zinc-500 text-xs border border-dashed border-white/10 rounded-xl space-y-1">
           <p className="font-medium text-zinc-300">No compute jobs in queue</p>
           <p className="text-[11px] text-zinc-500">Post a new task using the uploader form on the left</p>
@@ -224,7 +255,7 @@ export default function JobDashboard({
               <div>
                 <p className="text-zinc-500 font-medium">Input CID</p>
                 <a
-                  href={ipfsUrl(job.inputIpfsHash)}
+                  href={ipfsUrl(job.inputIpfsHash, job.id, "input")}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-mono text-blue-400 hover:underline truncate block"
@@ -240,7 +271,7 @@ export default function JobDashboard({
                   Result Proof: <span className="font-mono text-zinc-200">{job.resultIpfsHash.slice(0, 14)}...</span>
                 </span>
                 <button
-                  onClick={() => setViewingImage(ipfsUrl(job.resultIpfsHash))}
+                  onClick={() => setViewingImage(ipfsUrl(job.resultIpfsHash, job.id, "output"))}
                   className="px-3 py-1 text-xs rounded-lg btn-dash-primary text-white cursor-pointer"
                 >
                   View Result Image
@@ -279,7 +310,7 @@ export default function JobDashboard({
                 rel="noopener noreferrer"
                 className="text-xs text-blue-400 font-bold hover:underline"
               >
-                Open in Pinata Gateway ↗
+                Open Full Image in New Tab ↗
               </a>
             </div>
           </div>

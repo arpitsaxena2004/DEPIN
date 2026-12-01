@@ -3,11 +3,11 @@ import { ethers } from "ethers";
 // ─── Default contract address (Hardhat local deployment) ────────────────────
 export const DEFAULT_ESCROW_ADDRESS =
   process.env.NEXT_PUBLIC_ESCROW_ADDRESS ||
-  "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
+  "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 
 export const DEFAULT_TOKEN_ADDRESS =
   process.env.NEXT_PUBLIC_TOKEN_ADDRESS ||
-  "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0";
+  "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
 
 // ─── Escrow ABI (extracted from Hardhat artifacts) ──────────────────────────
 export const ESCROW_ABI = [
@@ -231,6 +231,14 @@ export function getTokenContract(
   return new ethers.Contract(address, ERC20_ABI, signerOrProvider);
 }
 
-export function ipfsUrl(cid: string): string {
-  return `https://gateway.pinata.cloud/ipfs/${cid}`;
+export function ipfsUrl(
+  cid: string,
+  jobId?: number | bigint,
+  kind?: "input" | "output"
+): string {
+  const params = new URLSearchParams();
+  if (jobId !== undefined) params.set("jobId", String(jobId));
+  if (kind) params.set("kind", kind);
+  const qs = params.toString();
+  return `/api/ipfs/${cid}${qs ? `?${qs}` : ""}`;
 }

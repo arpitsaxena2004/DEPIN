@@ -11,7 +11,7 @@ import NetworkIntegrityGauge from "@/components/NetworkIntegrityGauge";
 import PredictiveDeploymentTopology from "@/components/PredictiveDeploymentTopology";
 
 export default function Home() {
-  const [provider, setProvider] = useState<ethers.BrowserProvider | null>(null);
+  const [provider, setProvider] = useState<ethers.Provider | null>(null);
   const [signer, setSigner] = useState<ethers.Signer | null>(null);
   const [address, setAddress] = useState<string | null>(null);
   const [uploadedCid, setUploadedCid] = useState<string | null>(null);
@@ -20,7 +20,7 @@ export default function Home() {
 
   const handleProviderChange = useCallback(
     (
-      newProvider: ethers.BrowserProvider | null,
+      newProvider: ethers.Provider | null,
       newSigner: ethers.Signer | null,
       newAddress: string | null
     ) => {
